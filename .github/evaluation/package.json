@@ -1,0 +1,21 @@
+{
+  "name": "kadea-projet-module-7-evaluation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Évaluation automatique et déterministe du projet de fin de module 7 (application React + localStorage, CSS ou Tailwind)",
+  "main": "evaluate.js",
+  "scripts": {
+    "evaluate": "node evaluate.js ../.."
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "acorn": "8.19.0",
+    "acorn-jsx": "5.3.2",
+    "acorn-walk": "8.3.5",
+    "esbuild": "0.28.2",
+    "lighthouse": "13.5.0",
+    "playwright": "1.64.1"
+  }
+}

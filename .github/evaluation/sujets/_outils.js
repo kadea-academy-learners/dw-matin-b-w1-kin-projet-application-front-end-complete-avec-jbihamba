@@ -35,8 +35,9 @@ const create = async (ctx, form, values, type) => {
 
 // Création + vérification qu'un seul élément est apparu ; sinon la suite du scénario est impossible.
 const createOrFail = async (ctx, form, values, type, label) => {
+  const testForm = await form.getAttribute('data-test').catch(() => null);
   const id = await create(ctx, form, values, type);
-  ctx.check(`${label} créé(e)`, id !== null, `Après l'envoi de \`${await form.getAttribute('data-test')}\`, aucun nouvel élément \`[data-test="${type}"][data-id]\` n'apparaît.`);
+  ctx.check(`${label} créé(e)`, id !== null, `Après l'envoi de \`${testForm}\`, aucun nouvel élément \`[data-test="${type}"][data-id]\` n'apparaît.`);
   if (id === null) throw Object.assign(new Error(`Impossible de créer ${label}`), { stop: true });
   return id;
 };

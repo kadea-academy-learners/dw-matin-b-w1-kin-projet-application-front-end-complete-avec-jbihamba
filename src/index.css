@@ -1,0 +1,13 @@
+/* Tailwind CSS (facultatif) : supprime cette ligne si tu écris tout ton CSS toi-même. */
+@import 'tailwindcss';
+
+/*
+ * Couleurs et espacements en variables, réutilisées partout :
+ * - avec Tailwind, déclare-les dans @theme (--color-marque: #e50914; → classes bg-marque, text-marque…) ;
+ * - en CSS classique, déclare-les dans :root et utilise var(--…).
+ */
+@theme {
+}
+
+:root {
+}

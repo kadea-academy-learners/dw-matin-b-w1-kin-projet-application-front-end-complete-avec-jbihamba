@@ -10,7 +10,7 @@ const NOTES = o.fixture('NOTES', `[
 ]`);
 const ids = (v) => (Array.isArray(v) ? v.map((n) => n.id).sort().join(',') : null);
 
-const nouvelleNote = async (ctx, titre, contenu = 'Contenu de test') => o.createOrFail(ctx, await ctx.needTest('form-note'), { titre, contenu }, 'note', 'La note');
+const nouvelleNote = async (ctx, titre, contenu = 'Contenu de test') => o.createOrFail(ctx, await o.openForm(ctx, 'form-note', 'note-nouveau'), { titre, contenu }, 'note', 'La note');
 
 const ouvrirModale = async (ctx, id) => {
   await ctx.action('note', id, 'note-modifier');
@@ -31,7 +31,7 @@ const fonctionnalites = [
     ok: 'La note est créée, affichée, et une note vide est refusée.',
     partielle: 'La création ne marche pas dans tous les cas : une note avec titre OU contenu doit être créée, une note vide (ou faite d\'espaces) refusée.',
     scenario: async (ctx) => {
-      const form = await ctx.needTest('form-note');
+      const form = await o.openForm(ctx, 'form-note', 'note-nouveau');
       const since = await ctx.mark();
       const titre = o.uid('Liste marché');
       const id = await o.createOrFail(ctx, form, { titre, contenu: 'Tomates, oignons' }, 'note', 'La note');
@@ -168,7 +168,7 @@ const fonctionnalites = [
     partielle: 'Les étiquettes sont incomplètes : créer, cocher dans `form-modifier`, puis filtrer.',
     scenario: async (ctx) => {
       const nom = o.uid('Étiq');
-      await ctx.fillAndSubmit(await ctx.firstVisible(await ctx.needTest('form-etiquette')), { nom });
+      await ctx.fillAndSubmit(await o.openForm(ctx, 'form-etiquette', 'etiquette-nouveau'), { nom });
       const filtre = ctx.page.locator('[data-test="filtre-etiquette"]', { hasText: nom }).first();
       await ctx.need(filtre, `Filtre \`filtre-etiquette\` « ${nom} »`);
       const etiquetteId = await filtre.getAttribute('data-id');
@@ -227,9 +227,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [
-    o.is(api, 'creerDonneesDemo().notes.length', (n) => n >= 6, 'au moins 6 notes de démonstration'),
-  ]),
   o.fn('creerNote', (api) => [
     o.is(api, "creerNote({ titre: '  Pain ', contenu: '' })", (v) => v && v.titre === 'Pain' && v.statut === 'active' && v.epinglee === false && Array.isArray(v.etiquettes) && v.id !== undefined, 'une note active, non épinglée, titre nettoyé, avec un id'),
     o.is(api, "creerNote({ titre: '', contenu: '  ' })", (v) => v === null, 'null quand titre et contenu sont vides'),
@@ -272,6 +269,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'notes',
+  envoi: { ouvrir: (ctx) => o.openForm(ctx, 'form-note', 'note-nouveau'), valeurs: () => ({ titre: o.uid('Envoi'), contenu: 'Contenu de test' }), type: 'note' },
   demo: { item: 'note', min: 4 },
   fonctionnalites,
   fonctions,
@@ -286,11 +284,11 @@ module.exports = {
     verifier: async (ctx, { id, titre }) => {
       const texte = await ctx.text(ctx.item('note', id));
       const epinglee = (await ctx.page.locator(`[data-test="notes-epinglees"] [data-test="note"][data-id="${id}"]`).count()) > 0;
-      return { ok: texte.includes(titre) && epinglee, hint: !texte.includes(titre) ? 'Après rechargement, la note créée a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' : 'Après rechargement, la note n\'est plus épinglée : tout l\'état doit être sauvegardé.' };
+      return { ok: texte.includes(titre) && epinglee, hint: !texte.includes(titre) ? 'Après rechargement, la note créée a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' : 'Après rechargement, la note n\'est plus épinglée : chaque modification doit être envoyée à l\'API (`PATCH` ou `PUT`).' };
     },
   },
   injection: async (ctx, payload) => {
-    await ctx.fillAndSubmit(await ctx.needTest('form-note'), { titre: payload, contenu: payload });
+    await ctx.fillAndSubmit(await o.openForm(ctx, 'form-note', 'note-nouveau'), { titre: payload, contenu: payload });
     const etiquette = ctx.t('form-etiquette');
     if ((await etiquette.count()) > 0) await ctx.fillAndSubmit(await ctx.firstVisible(etiquette), { nom: payload });
   },

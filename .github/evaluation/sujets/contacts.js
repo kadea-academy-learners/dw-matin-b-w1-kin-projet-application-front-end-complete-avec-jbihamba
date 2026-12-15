@@ -17,6 +17,7 @@ const chiffres = (texte) => texte.replace(/\D/g, '').slice(-9);
 
 const ouvrirFiche = async (ctx, id) => {
   await o.closeOverlays(ctx);
+  if ((await ctx.item('contact', id).count()) === 0) await o.retourListe(ctx, 'contact');
   const item = ctx.item('contact', id);
   await item.scrollIntoViewIfNeeded().catch(() => {});
   const bouton = item.locator('[data-test="contact-ouvrir"]');
@@ -233,7 +234,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [o.is(api, 'creerDonneesDemo().contacts.length', (n) => n >= 8, 'au moins 8 contacts de démonstration')]),
   o.fn('validerContact', (api) => [
     o.is(api, "Object.keys(validerContact({ prenom: '', nom: '', telephone: '123', email: 'x' })).sort().join(',')", (v) => v === 'email,prenom,telephone', 'les 3 erreurs : prenom, telephone, email'),
     o.is(api, "validerContact({ prenom: 'Ali', nom: '', telephone: '0812345678', email: '' })", (v) => v && Object.keys(v).length === 0, '{} pour un contact valide sans e-mail'),
@@ -282,6 +282,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'contacts',
+  envoi: { ouvrir: (ctx) => formulaire(ctx), valeurs: () => VALIDE(), type: 'contact' },
   demo: { item: 'contact', min: 8 },
   fonctionnalites,
   fonctions,
@@ -296,10 +297,10 @@ module.exports = {
     },
     verifier: async (ctx, { id, prenom }) => {
       const present = (await ctx.text(ctx.item('contact', id))).includes(prenom);
-      if (!present) return { ok: false, hint: 'Après rechargement, le contact créé a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' };
+      if (!present) return { ok: false, hint: 'Après rechargement, le contact créé a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' };
       await o.navigate(ctx, 'vue-favoris');
       const favori = (await o.visibleIds(ctx, 'contact')).includes(id);
-      return { ok: favori, hint: 'Après rechargement, le contact n\'est plus en favori : tout l\'état doit être sauvegardé.' };
+      return { ok: favori, hint: 'Après rechargement, le contact n\'est plus en favori : chaque modification doit être envoyée à l\'API (`PATCH` ou `PUT`).' };
     },
   },
   injection: async (ctx, payload) => {

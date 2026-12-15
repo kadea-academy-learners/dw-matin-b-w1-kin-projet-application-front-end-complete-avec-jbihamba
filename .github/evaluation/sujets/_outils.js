@@ -53,7 +53,20 @@ const refuse = async (ctx, form, values, type, label) => {
   return ok;
 };
 
-const visibleIds = (ctx, type) => ctx.ids(type, true);
+// Revient à la liste quand la page affichée (détail, formulaire) ne la montre pas : Retour, sinon l'accueil.
+const retourListe = async (ctx, type) => {
+  if ((await ctx.ids(type, true)).length > 0) return;
+  const loc = await ctx.location();
+  if (loc === '/' || loc.startsWith('/?')) return;
+  await ctx.back();
+  if ((await ctx.ids(type, true)).length === 0) await ctx.visit('/');
+};
+
+// Éléments visibles ; au module 8, si la page affichée n'est pas la liste, on y revient d'abord.
+const visibleIds = async (ctx, type) => {
+  await retourListe(ctx, type);
+  return ctx.ids(type, true);
+};
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 // Recherche en direct : saisie → seuls les éléments attendus sont visibles.
@@ -96,7 +109,10 @@ const deleteChecks = async (ctx, type, id, action, label) => {
 // Une fiche ou un formulaire affiché comme une PAGE (React Router) se quitte en revenant en arrière.
 const closeOverlays = async (ctx) => {
   await closeWindows(ctx);
-  const page = (await ctx.page.locator('dialog[open]').count()) === 0 && (await ctx.vis(ctx.t('fiche')).count()) + (await ctx.vis(ctx.t('modale')).count()) > 0;
+  // Une fiche encore visible hors d'un <dialog>, à une autre adresse que l'accueil : c'est une page du routeur.
+  const loc = await ctx.location();
+  const accueil = loc === '/' || loc.startsWith('/?');
+  const page = !accueil && (await ctx.page.locator('dialog[open]').count()) === 0 && (await ctx.vis(ctx.t('fiche')).count()) + (await ctx.vis(ctx.t('modale')).count()) > 0;
   if (page) {
     await ctx.back();
     if ((await ctx.vis(ctx.t('fiche')).count()) + (await ctx.vis(ctx.t('modale')).count()) > 0) await ctx.visit('/');
@@ -125,12 +141,23 @@ const navigate = async (ctx, test) => {
 };
 
 // Formulaire du contrat ; s'il est caché (modale), on l'ouvre avec son bouton (ex. contact-nouveau).
+// Module 8 : le formulaire peut être sur sa propre page. Si aucun bouton ne l'ouvre, on visite les pages
+// déclarées dans les routes (sans paramètre), en commençant par celles qui ressemblent à une création.
+const CREATION = /nouv|ajout|cre|new|ecrire|publier|profil|compose/i;
 const openForm = async (ctx, test, opener) => {
   const forms = ctx.t(test);
   if ((await ctx.vis(forms).count()) === 0 && opener && (await ctx.t(opener).count()) > 0) {
     await closeOverlays(ctx);
     await (await ctx.firstVisible(ctx.t(opener))).click();
     await ctx.settle();
+  }
+  if ((await forms.count()) === 0 && (ctx.routes || []).length > 0) {
+    const pages = ctx.routes.filter((r) => r && !r.includes(':') && !r.includes('*'));
+    const ordre = [...pages.filter((r) => CREATION.test(r)), ...pages.filter((r) => !CREATION.test(r))];
+    for (const route of ordre) {
+      await ctx.visit(route);
+      if ((await forms.count()) > 0) break;
+    }
   }
   await ctx.need(forms, `\`[data-test="${test}"]\``);
   return ctx.firstVisible(forms);
@@ -167,6 +194,7 @@ module.exports = {
   createOrFail,
   refuse,
   visibleIds,
+  retourListe,
   sameSet,
   search,
   counterMatches,

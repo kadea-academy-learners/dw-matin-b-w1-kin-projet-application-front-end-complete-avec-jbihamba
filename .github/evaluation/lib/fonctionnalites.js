@@ -14,11 +14,16 @@ const STATUTS = {
 const MAX_DETAILS = 3;
 
 /**
- * Joue le scénario d'une fonctionnalité dans un contexte neuf (localStorage vide).
+ * Joue le scénario d'une fonctionnalité dans un contexte neuf (localStorage vide), avec une API remise à zéro
+ * (les données de db.json) : chaque scénario part de la même base.
  * ux : retours utilisateur observés pendant les scénarios (notification, confirmation, erreur, état vide).
+ * env : { api, routes } ; les requêtes envoyées à l'API sont relevées (preuve des POST / PATCH / DELETE).
  */
-const runFeature = async (browser, baseUrl, feature, ux) => {
-  const session = await openSession(browser, baseUrl, { viewport: feature.viewport });
+const runFeature = async (browser, baseUrl, feature, ux, env = {}) => {
+  if (env.api) await env.api.reset();
+  const session = await openSession(browser, baseUrl, { viewport: feature.viewport, apiUrl: env.api && env.api.url });
+  session.routes = env.paths || env.routes || [];
+  session.apiState = () => (env.api && env.api.snapshot ? env.api.snapshot() : null);
   const checks = [];
   const ctx = {
     ...session,
@@ -42,6 +47,7 @@ const runFeature = async (browser, baseUrl, feature, ux) => {
   const exceptions = [...new Set(session.exceptions)];
   const consoleErrors = [...new Set(session.consoleErrors)];
   const consoleWarnings = [...new Set(session.consoleWarnings)];
+  const apiCalls = [...session.apiCalls];
   await session.close();
 
   const passed = checks.filter((c) => c.ok).length;
@@ -63,6 +69,7 @@ const runFeature = async (browser, baseUrl, feature, ux) => {
     exceptions,
     consoleErrors,
     consoleWarnings,
+    apiCalls,
   };
 };
 

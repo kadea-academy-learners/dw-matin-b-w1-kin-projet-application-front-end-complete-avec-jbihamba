@@ -38,6 +38,7 @@ const premiereColonne = async (ctx) => {
 
 const ouvrirCarte = async (ctx, id) => {
   await o.closeOverlays(ctx);
+  if ((await ctx.item('carte', id).count()) === 0) await o.retourListe(ctx, 'carte');
   const item = ctx.item('carte', id);
   await item.scrollIntoViewIfNeeded().catch(() => {});
   const bouton = item.locator('[data-test="carte-ouvrir"]');
@@ -256,10 +257,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [
-    o.is(api, 'creerDonneesDemo().colonnes.length', (n) => n === 3, 'exactement 3 colonnes de démonstration'),
-    o.is(api, "typeof ETIQUETTES === 'object' && !Array.isArray(ETIQUETTES) && Object.keys(ETIQUETTES).length", (n) => n >= 2, 'un objet dictionnaire ETIQUETTES (au moins 2 étiquettes)'),
-  ]),
   o.fn('creerColonne', (api) => [
     o.is(api, "creerColonne('  Recette ')", (v) => v && v.titre === 'Recette' && Array.isArray(v.cartes) && v.cartes.length === 0 && v.id !== undefined, '{ id, titre: \'Recette\', cartes: [] }'),
     o.is(api, "creerColonne('   ')", (v) => v === null, 'null pour un titre vide'),
@@ -306,6 +303,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'tableau',
+  envoi: { ouvrir: (ctx) => o.openForm(ctx, 'form-colonne', 'colonne-nouveau'), valeurs: () => ({ titre: o.uid('Envoi') }), type: 'colonne' },
   demo: { item: 'carte', min: 6 },
   fonctionnalites,
   fonctions,
@@ -319,7 +317,7 @@ module.exports = {
       return { id, deuxieme, titre };
     },
     verifier: async (ctx, { id, deuxieme, titre }) => {
-      if (!(await ctx.text(ctx.item('carte', id))).includes(titre)) return { ok: false, hint: 'Après rechargement, la carte créée a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' };
+      if (!(await ctx.text(ctx.item('carte', id))).includes(titre)) return { ok: false, hint: 'Après rechargement, la carte créée a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' };
       return { ok: (await dansColonne(ctx, deuxieme, id)) > 0, hint: 'Après rechargement, la carte n\'est plus dans la colonne où elle a été déplacée.' };
     },
   },

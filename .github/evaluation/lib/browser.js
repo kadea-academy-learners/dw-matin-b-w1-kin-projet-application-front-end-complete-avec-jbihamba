@@ -127,8 +127,11 @@ const openSession = async (browser, baseUrl, options = {}) => {
     }, pathname);
     await settle();
   };
+  // Retour dans l'historique, seulement s'il y a une page précédente dans l'application.
   s.back = async () => {
-    await page.evaluate(() => window.history.back());
+    const avant = await page.evaluate(() => window.history.length).catch(() => 1);
+    if (avant <= 1) return;
+    await page.goBack({ timeout: 3000 }).catch(() => {});
     await settle();
   };
   s.location = () => page.evaluate(() => `${window.location.pathname}${window.location.search}`);
@@ -244,15 +247,26 @@ const openSession = async (browser, baseUrl, options = {}) => {
     return null;
   };
 
+  // L'élément est-il toujours là ? Au module 8, une action peut se faire sur la page de détail : si l'élément
+  // n'est pas sur la page affichée, on revient à la liste (Retour, sinon l'accueil) avant de conclure.
+  s.present = async (type, id) => {
+    if ((await s.item(type, id).count()) > 0) return true;
+    const loc = await s.location();
+    if (loc === '/' || loc.startsWith('/?')) return false;
+    await s.back();
+    if ((await s.ids(type)).length === 0) await s.visit('/');
+    return (await s.item(type, id).count()) > 0;
+  };
+
   // Suppression d'un élément : annuler (l'élément reste), puis confirmer (il disparaît).
   // Renvoie { confirmation, cancelled, deleted }.
   s.deleteWithConfirmation = async (type, id, action) => {
     const first = await s.confirm(() => s.action(type, id, action), false);
-    const stillThere = (await s.item(type, id).count()) > 0;
+    const stillThere = await s.present(type, id);
     if (!first) return { confirmation: false, cancelled: false, deleted: !stillThere };
     let second = 'done';
     if (stillThere) second = await s.confirm(() => s.action(type, id, action), true);
-    const deleted = (await s.item(type, id).count()) === 0;
+    const deleted = !(await s.present(type, id));
     return { confirmation: Boolean(second), cancelled: stillThere, deleted };
   };
 
@@ -285,7 +299,9 @@ const openSession = async (browser, baseUrl, options = {}) => {
       }
     }, key);
 
-  await s.goto(options.start || '/');
+  s.url = url;
+  // noGoto : la session est ouverte sans charger l'application (pour ralentir ou couper l'API avant).
+  if (!options.noGoto) await s.goto(options.start || '/');
   return s;
 };
 

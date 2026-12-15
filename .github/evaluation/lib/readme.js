@@ -7,43 +7,52 @@ const { check } = require('./rules');
 // Phrase présente uniquement dans le README fourni par le template.
 const TEMPLATE_MARKER = '<!-- README DU TEMPLATE -->';
 
+// Sections imposées par le contrat (section 9). `body` : longueur minimale du texte de la section.
 const SECTIONS = [
-  { label: 'Présentation / fonctionnalités', regex: /fonctionnalit|pr[ée]sentation|description|à propos/i },
-  { label: 'Captures d\'écran', regex: /captur|aper[çc]u|screenshot/i },
-  { label: 'Utilisation / installation', regex: /utilis|install|lancer|d[ée]marr/i },
-  { label: 'Choix techniques / composants', regex: /technique|technolog|structure|architecture|choix|composant/i },
-  { label: 'Du JavaScript vanilla à React', regex: /vanilla.*react|react.*vanilla/i },
+  { label: 'Présentation (nom, produit qui l\'inspire)', regex: /pr[ée]sentation|description|à propos|fonctionnalit|application/i },
+  { label: 'Lancer le projet (deux terminaux)', regex: /lancer|install|d[ée]marr|utilis|ex[ée]cut/i, contains: /npm run api/, containsHint: 'la commande `npm run api` (le deuxième terminal) n\'apparaît pas' },
+  { label: 'Pages et adresses', regex: /pages?|adresses?|routes?|navigation/i },
+  { label: 'API : ressources et requêtes', regex: /\bapi\b|ressources?|requ[êe]tes?|json-server/i },
+  { label: 'Du module 7 au module 8', regex: /module\s*7.*module\s*8|m7.*m8/i, body: 300 },
+  { label: 'Ce que j\'ai fait avec l\'IA', regex: /\bIA\b|intelligence artificielle|\bAI\b/i, body: 150 },
+  { label: 'Ce qui fonctionne, ce qui reste à améliorer', regex: /fonctionne|am[ée]lior|limites?|reste|bilan/i },
 ];
 
-const checkReadme = (root, projet) => {
+// Texte d'une section : de son titre jusqu'au titre suivant de même niveau ou plus haut.
+const sectionBody = (lines, start) => {
+  const level = lines[start].match(/^#+/)[0].length;
+  const after = lines.slice(start + 1);
+  const end = after.findIndex((l) => new RegExp(`^#{1,${level}}\\s`).test(l));
+  return (end === -1 ? after : after.slice(0, end)).join('\n').trim();
+};
+
+const checkReadme = (root) => {
   const file = path.join(root, 'README.md');
   if (!fs.existsSync(file)) return { checks: [check('README.md présent', false, '`README.md` est introuvable.')], ok: false };
   const md = fs.readFileSync(file, 'utf8');
   if (md.includes(TEMPLATE_MARKER)) {
     return { checks: [check('README personnalisé', false, 'Le README est encore celui du template : présente TON application.')], ok: false };
   }
-  const headings = md.split('\n').filter((l) => /^#{1,3}\s+\S/.test(l));
-  const images = [...md.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\s[^>]*src=["']([^"']+)["']/gi)].map((m) => m[1] || m[2]);
-  const localImages = images.filter((src) => !/^https?:/i.test(src));
-  const missingImages = localImages.filter((src) => !fs.existsSync(path.join(root, decodeURIComponent(src.split('#')[0]))));
-  const pages = String((projet && projet.pages) || '').replace(/\/$/, '');
-  const demo = String((projet && projet.demo) || '');
-  const checks = [
-    check('Contenu suffisant', md.trim().length >= 800, `README trop court (${md.trim().length} caractères) : au moins 800 caractères attendus.`),
-    ...SECTIONS.map((s) => check(s.label, headings.some((h) => s.regex.test(h)), `Section « ${s.label} » absente du README.`)),
-    check('Captures d\'écran', images.length >= 1 && missingImages.length === 0, images.length === 0 ? 'Aucune capture d\'écran dans le README.' : `Image(s) introuvable(s) : ${missingImages.join(', ')}.`),
-    check('Lien GitHub Pages', (pages && md.includes(pages)) || /https:\/\/[\w-]+\.github\.io\//i.test(md), 'Le lien vers ton application en ligne (GitHub Pages) est absent du README.'),
-    check('Lien de la démo', (demo && md.includes(demo)) || /d[ée]mo/i.test(md.replace(/^#.*$/gm, '')), 'Le lien de la démo est absent du README.'),
-  ];
-  // La partie « Du JavaScript vanilla à React » compare vraiment les deux versions (au moins 400 caractères).
-  const start = md.split('\n').findIndex((l) => /^#{1,3}\s+.*(vanilla.*react|react.*vanilla)/i.test(l));
-  if (start >= 0) {
-    const level = md.split('\n')[start].match(/^#+/)[0].length;
-    const after = md.split('\n').slice(start + 1);
-    const end = after.findIndex((l) => new RegExp(`^#{1,${level}}\\s`).test(l));
-    const body = (end === -1 ? after : after.slice(0, end)).join('\n').trim();
-    checks.push(check('Comparaison vanilla / React développée', body.length >= 400, `La partie « Du JavaScript vanilla à React » est trop courte (${body.length} caractères, 400 attendus) : compare l'affichage, les événements, l'état et la persistance des deux versions.`));
-  }
+  const lines = md.split('\n');
+  const headings = lines.map((l, i) => ({ l, i })).filter(({ l }) => /^#{1,4}\s+\S/.test(l));
+  const checks = [check('Contenu suffisant', md.trim().length >= 800, `README trop court (${md.trim().length} caractères) : au moins 800 caractères attendus.`)];
+  SECTIONS.forEach((s) => {
+    const found = headings.find(({ l }) => s.regex.test(l.replace(/^#+\s*/, '')));
+    if (!found) {
+      checks.push(check(s.label, false, `Section « ${s.label} » absente du README.`));
+      return;
+    }
+    const body = sectionBody(lines, found.i);
+    if (s.body && body.length < s.body) {
+      checks.push(check(s.label, false, `La section « ${s.label} » est trop courte (${body.length} caractères, ${s.body} attendus) : explique ce que tu as fait et pourquoi.`));
+      return;
+    }
+    if (s.contains && !s.contains.test(md)) {
+      checks.push(check(s.label, false, `Section « ${s.label} » : ${s.containsHint}.`));
+      return;
+    }
+    checks.push(check(s.label, true));
+  });
   return { checks, ok: checks.every((c) => c.ok) };
 };
 

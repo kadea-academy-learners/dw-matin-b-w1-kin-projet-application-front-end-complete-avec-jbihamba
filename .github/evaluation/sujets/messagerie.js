@@ -13,6 +13,7 @@ const creer = async (ctx, nom = o.uid('Ami')) => o.createOrFail(ctx, await formD
 
 const ouvrir = async (ctx, id) => {
   await o.closeOverlays(ctx);
+  if ((await ctx.item('discussion', id).count()) === 0) await o.retourListe(ctx, 'discussion');
   const item = ctx.item('discussion', id);
   await ctx.need(item, `\`[data-test="discussion"][data-id="${id}"]\``);
   const bouton = item.locator('[data-test="discussion-ouvrir"]');
@@ -183,9 +184,12 @@ const fonctionnalites = [
       await envoyer(ctx, 'Tu es là ?');
       await ouvrir(ctx, b);
       await ctx.settle(3500);
+      // Module 8 : si la conversation est une page, le badge se lit dans la liste.
+      await o.retourListe(ctx, 'discussion');
       const badge = ctx.t('badge-non-lus', ctx.item('discussion', a));
       ctx.check('Badge incrémenté', (await ctx.isVisible(badge)) && (await ctx.number(badge)) >= 1, 'La réponse reçue pendant qu\'une autre discussion est ouverte n\'affiche pas de badge.');
       await ouvrir(ctx, a);
+      await o.retourListe(ctx, 'discussion');
       ctx.check('Remis à zéro', !(await ctx.isVisible(badge)) || (await ctx.number(badge)) === 0, 'Le badge ne disparaît pas à l\'ouverture de la discussion.');
     },
   }),
@@ -251,7 +255,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [o.is(api, 'creerDonneesDemo().discussions.length', (n) => n >= 5, 'au moins 5 discussions de démonstration')]),
   o.fn('creerDiscussion', (api) => [
     o.is(api, "creerDiscussion('Ali', '0812345678')", (v) => v && v.nom === 'Ali' && v.nonLus === 0 && Array.isArray(v.messages) && v.id !== undefined, "{ id, nom: 'Ali', numero, nonLus: 0, messages: [] }"),
     o.is(api, "creerDiscussion('', '0812345678')", (v) => v === null, 'null sans nom'),
@@ -294,6 +297,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'messagerie',
+  envoi: { ouvrir: (ctx) => formDiscussion(ctx), valeurs: () => ({ nom: o.uid('Envoi'), numero: '0812345678' }), type: 'discussion' },
   demo: { item: 'discussion', min: 5 },
   fonctionnalites,
   fonctions,
@@ -308,9 +312,9 @@ module.exports = {
       return { id, nom, texte };
     },
     verifier: async (ctx, { id, nom, texte }) => {
-      if (!(await ctx.text(ctx.item('discussion', id))).includes(nom)) return { ok: false, hint: 'Après rechargement, la discussion créée a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' };
+      if (!(await ctx.text(ctx.item('discussion', id))).includes(nom)) return { ok: false, hint: 'Après rechargement, la discussion créée a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' };
       await ouvrir(ctx, id);
-      return { ok: (await ctx.text(ctx.t('conversation'))).includes(texte), hint: 'Après rechargement, le message envoyé a disparu : tout l\'état doit être sauvegardé.' };
+      return { ok: (await ctx.text(ctx.t('conversation'))).includes(texte), hint: 'Après rechargement, le message envoyé a disparu : chaque modification doit être envoyée à l\'API (`PATCH` ou `PUT`).' };
     },
   },
   injection: async (ctx, payload) => {

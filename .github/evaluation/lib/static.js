@@ -127,6 +127,26 @@ const jsxName = (n) => {
   return '';
 };
 
+// Valeur littérale de l'attribut path d'une <Route> ('/contacts/:id'), sinon null.
+const routePath = (pathAttr) => {
+  if (!pathAttr || !pathAttr.value) return null;
+  if (pathAttr.value.type === 'Literal') return String(pathAttr.value.value);
+  const e = pathAttr.value.expression;
+  if (e && e.type === 'Literal') return String(e.value);
+  if (e && e.type === 'TemplateLiteral' && e.expressions.length === 0) return e.quasis[0].value.cooked;
+  return null;
+};
+
+// Chemin complet d'une route imbriquée : ['/', 'contacts', ':id'] → '/contacts/:id'.
+const joinPaths = (parts, index) => {
+  if (parts.length === 0 && !index) return null;
+  let out = '';
+  parts.forEach((p) => {
+    out = p.startsWith('/') ? p : `${out.replace(/\/$/, '')}/${p}`;
+  });
+  return out.replace(/\/+/g, '/') || '/';
+};
+
 const analyzeFile = (file, code) => {
   const parsed = parse(code);
   const facts = {
@@ -186,6 +206,10 @@ const analyzeFile = (file, code) => {
     apiImports: [],
     stockageImport: false,
     topLevelUrlConst: [],
+    topNames: [],
+    insideRouter: [],
+    routerElement: false,
+    effectsNoDeps: 0,
   };
   if (!parsed.ast) return facts;
   const ast = parsed.ast;
@@ -226,6 +250,7 @@ const analyzeFile = (file, code) => {
       });
     }
   });
+  facts.topNames = topFns.map(({ name, fn }) => ({ name, line: fn.loc.start.line, component: isPascal(name) && containsJsx(fn) }));
   topFns
     .filter(({ name }) => /^use[A-Z]/.test(name))
     .forEach(({ name, fn }) => {
@@ -349,13 +374,20 @@ const analyzeFile = (file, code) => {
           facts.jsxUsages.push({ name, line: line(node), signature, hasChildren });
         }
         facts.jsxNames.add(name);
+        if (name === 'BrowserRouter' || name === 'HashRouter' || name === 'RouterProvider') facts.routerElement = true;
+        if (ancestors.some((a) => a !== parent && a.type === 'JSXElement' && ['BrowserRouter', 'HashRouter'].includes(jsxName(a.openingElement.name)))) facts.insideRouter.push(name);
         if (name === 'Route') {
           const pathAttr = attr('path');
-          const value = pathAttr && pathAttr.value ? (pathAttr.value.type === 'Literal' ? pathAttr.value.value : pathAttr.value.expression && pathAttr.value.expression.type === 'Literal' ? pathAttr.value.expression.value : null) : null;
+          const value = routePath(pathAttr);
+          const parents = ancestors
+            .filter((a) => a !== parent && a.type === 'JSXElement' && jsxName(a.openingElement.name) === 'Route')
+            .map((a) => routePath(a.openingElement.attributes.find((x) => x.type === 'JSXAttribute' && jsxName(x.name) === 'path')))
+            .filter((v) => typeof v === 'string');
+          const fullPath = joinPaths([...parents, ...(typeof value === 'string' ? [value] : [])], attrs.includes('index'));
           const element = attr('element');
           const elementName = element && element.value && element.value.expression && element.value.expression.type === 'JSXElement' ? jsxName(element.value.expression.openingElement.name) : null;
           const depth = ancestors.filter((a) => a.type === 'JSXElement' && jsxName(a.openingElement.name) === 'Route').length - 1;
-          facts.routes.push({ path: value, index: attrs.includes('index'), element: elementName, line: line(node), depth, hasChildren: Boolean(parent && parent.children && parent.children.some((ch) => ch.type === 'JSXElement')) });
+          facts.routes.push({ path: value, fullPath, index: attrs.includes('index'), element: elementName, line: line(node), depth, hasChildren: Boolean(parent && parent.children && parent.children.some((ch) => ch.type === 'JSXElement')) });
         }
         if (name === 'a') {
           const href = attr('href');
@@ -419,6 +451,7 @@ const analyzeFile = (file, code) => {
             }
             const depNames = deps && deps.type === 'ArrayExpression' ? deps.elements.filter(Boolean).map((e) => code.slice(e.start, e.end)) : null;
             facts.effects.push({ line: line(node), fetches: calls, deps: depNames, cleanup });
+            if (!deps) facts.effectsNoDeps += 1;
           }
           if (callee.name === 'useState') {
             facts.useState += 1;

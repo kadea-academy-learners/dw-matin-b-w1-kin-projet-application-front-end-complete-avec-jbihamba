@@ -12,13 +12,15 @@ const PROFIL = o.fixture('PROFIL', "{ id: 'p', nom: 'A', maListe: ['t1'], progre
 const formProfil = (ctx) => o.openForm(ctx, 'form-profil', 'profil-nouveau');
 const creerProfil = async (ctx, nom = o.uid('Profil')) => o.createOrFail(ctx, await formProfil(ctx), { nom }, 'profil', 'Le profil');
 
+// Module 8 : l'état de référence est celui de l'API (le db.json de travail de json-server).
 const etat = async (ctx) => {
-  const saved = await ctx.storage('kadea-react-streaming');
-  return saved.json ? saved.value : null;
+  await ctx.settle(150);
+  return ctx.apiState ? ctx.apiState() : null;
 };
 
 const choisir = async (ctx, id) => {
   await o.closeOverlays(ctx);
+  if ((await ctx.item('profil', id).count()) === 0) await o.retourListe(ctx, 'profil');
   const item = ctx.item('profil', id);
   await ctx.need(item, `\`[data-test="profil"][data-id="${id}"]\``);
   const bouton = item.locator('[data-test="profil-choisir"]');
@@ -298,10 +300,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [
-    o.is(api, 'creerDonneesDemo().catalogue.length', (n) => n >= 18, 'au moins 18 titres au catalogue'),
-    o.is(api, 'creerDonneesDemo().profils.length', (n) => n >= 2, 'au moins 2 profils'),
-  ]),
   o.fn('creerProfil', (api) => [
     o.is(api, "creerProfil([], 'Ali')", (v) => v && v.nom === 'Ali' && Array.isArray(v.maListe) && v.progression && typeof v.progression === 'object' && v.id !== undefined, "{ id, nom: 'Ali', couleur, maListe: [], progression: {} }"),
     o.is(api, "creerProfil([], '  ')", (v) => v === null, 'null pour un nom vide'),
@@ -343,6 +341,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'streaming',
+  envoi: { ouvrir: (ctx) => formProfil(ctx), valeurs: () => ({ nom: o.uid('Envoi') }), type: 'profil' },
   demo: { item: 'profil', min: 2 },
   fonctionnalites,
   fonctions,
@@ -361,10 +360,10 @@ module.exports = {
     },
     verifier: async (ctx, { id, nom, titre }) => {
       if ((await ctx.isVisible(ctx.t('ecran-profils'))) && !(await ctx.isVisible(ctx.t('catalogue')))) {
-        if (!(await ctx.text(ctx.item('profil', id))).includes(nom)) return { ok: false, hint: 'Après rechargement, le profil créé a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' };
+        if (!(await ctx.text(ctx.item('profil', id))).includes(nom)) return { ok: false, hint: 'Après rechargement, le profil créé a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' };
         await choisir(ctx, id);
       }
-      return { ok: (await dansRangee(ctx, 'rangee-ma-liste', titre)) > 0, hint: 'Après rechargement, « Ma liste » a perdu le titre ajouté : tout l\'état doit être sauvegardé.' };
+      return { ok: (await dansRangee(ctx, 'rangee-ma-liste', titre)) > 0, hint: 'Après rechargement, « Ma liste » a perdu le titre ajouté : chaque modification doit être envoyée à l\'API (`PATCH` ou `PUT`).' };
     },
   },
   injection: async (ctx, payload) => {

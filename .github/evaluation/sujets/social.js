@@ -12,13 +12,14 @@ const TAG = /#[\p{L}\p{N}_]+/gu;
 const formulaire = async (ctx) => {
   await o.closeOverlays(ctx);
   if ((await ctx.vis(ctx.t('form-publication')).count()) === 0 && (await ctx.t('vue-fil').count()) > 0) await o.navigate(ctx, 'vue-fil');
-  return ctx.firstVisible(await ctx.needTest('form-publication'));
+  return o.openForm(ctx, 'form-publication');
 };
 const publier = async (ctx, texte = o.uid('Mbote Kinshasa')) => o.createOrFail(ctx, await formulaire(ctx), { texte }, 'publication', 'La publication');
 
+// Module 8 : l'état de référence est celui de l'API (le db.json de travail de json-server).
 const etat = async (ctx) => {
-  const saved = await ctx.storage('kadea-react-social');
-  return saved.json ? saved.value : null;
+  await ctx.settle(150);
+  return ctx.apiState ? ctx.apiState() : null;
 };
 
 // Envoi d'un texte trop long : bouton désactivé ou envoi refusé.
@@ -237,7 +238,6 @@ const fonctionnalites = [
 ];
 
 const fonctions = [
-  o.fn('creerDonneesDemo', (api) => [o.is(api, 'creerDonneesDemo().publications.length', (n) => n >= 8, 'au moins 8 publications de démonstration')]),
   o.fn('validerPublication', (api) => [
     o.is(api, "validerPublication('a'.repeat(280))", (v) => v === '', "'' pour 280 caractères"),
     o.is(api, "validerPublication('a'.repeat(281))", (v) => typeof v === 'string' && v.length > 0, 'un message pour 281 caractères'),
@@ -284,6 +284,7 @@ const modele = (etat) => {
 
 module.exports = {
   id: 'social',
+  envoi: { ouvrir: (ctx) => formulaire(ctx), valeurs: () => ({ texte: o.uid('Envoi') }), type: 'publication' },
   demo: { item: 'publication', min: 8 },
   fonctionnalites,
   fonctions,
@@ -296,8 +297,8 @@ module.exports = {
       return { id, texte };
     },
     verifier: async (ctx, { id, texte }) => {
-      if (!(await ctx.text(ctx.item('publication', id))).includes(texte)) return { ok: false, hint: 'Après rechargement, la publication a disparu : sauvegarde l\'état dans un `useEffect` qui dépend de lui.' };
-      return { ok: (await ctx.number(ctx.t('compteur-jaime', ctx.item('publication', id)))) === 1, hint: 'Après rechargement, le J\'aime a disparu : tout l\'état doit être sauvegardé.' };
+      if (!(await ctx.text(ctx.item('publication', id))).includes(texte)) return { ok: false, hint: 'Après rechargement, la publication a disparu : envoie la création à l\'API (`POST`) et relis les données dans un `useEffect` au chargement.' };
+      return { ok: (await ctx.number(ctx.t('compteur-jaime', ctx.item('publication', id)))) === 1, hint: 'Après rechargement, le J\'aime a disparu : chaque modification doit être envoyée à l\'API (`PATCH` ou `PUT`).' };
     },
   },
   injection: async (ctx, payload) => {

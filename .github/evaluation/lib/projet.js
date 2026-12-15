@@ -14,10 +14,8 @@ const SUJETS = {
   streaming: { fiche: 'fiches/6-streaming.md', titre: 'Streaming, comme Netflix', marque: /\bnetflix\b/i },
 };
 
-// Fichiers imposés par le contrat technique.
-const FICHIERS = ['index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'eslint.config.js', 'src/main.jsx', 'src/App.jsx', 'src/donnees.js', 'src/stockage.js', 'README.md', 'projet.json'];
-
-const PAGES_URL = /^https:\/\/[a-z0-9-]+\.github\.io\/[^\s]*$/i;
+// Fichiers imposés par le contrat technique du module 8 (section 1).
+const FICHIERS = ['db.json', 'package.json', 'package-lock.json', 'vite.config.js', 'eslint.config.js', 'index.html', 'EXPLICATIONS.md', 'projet.json', 'README.md', 'src/main.jsx', 'src/App.jsx', 'src/api.js', 'src/donnees.js'];
 
 const loadProjet = (root) => {
   const file = path.join(root, 'projet.json');
@@ -48,26 +46,30 @@ const loadProjet = (root) => {
       check('Nom propre (pas la marque d\'origine)', !SUJETS[sujet].marque.test(nom), `« ${nom} » reprend la marque du produit d'origine : ton application porte son propre nom.`),
     );
   }
-  result.checks.push(
-    check('Adresse GitHub Pages', PAGES_URL.test(String(d.pages || '')), '`pages` doit être l\'adresse GitHub Pages de ton application (https://pseudo.github.io/depot/).'),
-  );
-  result.vanilla = check(
-    'Lien vers la version vanilla',
-    /^https:\/\/(github\.com\/[\w.-]+\/[\w.-]+|[\w-]+\.github\.io\/)/i.test(String(d.vanilla || '')),
-    '`vanilla` doit être l\'adresse de ton projet du module 6 (dépôt GitHub ou GitHub Pages) pour la comparaison.',
-  );
   result.sujet = SUJETS[sujet] ? sujet : null;
   result.nom = nom;
   result.ok = result.checks.every((c) => c.ok);
   return result;
 };
 
+const jsxIn = (root, dir) => {
+  const full = path.join(root, dir);
+  return fs.existsSync(full) ? fs.readdirSync(full).filter((f) => /\.jsx?$/.test(f)) : [];
+};
+
 const checkFiles = (root) => {
-  const files = FICHIERS.map((f) => check(`\`${f}\``, fs.existsSync(path.join(root, f)), `\`${f}\` est introuvable : respecte l'arborescence du contrat.`));
-  const dir = path.join(root, 'src', 'components');
-  const components = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.jsx$/.test(f)) : [];
+  const files = FICHIERS.map((f) => check(`\`${f}\``, fs.existsSync(path.join(root, f)), `\`${f}\` est introuvable : respecte l'arborescence du contrat (section 1).`));
+  const pages = jsxIn(root, 'src/pages').filter((f) => /\.jsx$/.test(f));
+  const components = jsxIn(root, 'src/components').filter((f) => /\.jsx$/.test(f));
+  const contexte = jsxIn(root, 'src/contexte');
   return {
-    checks: [...files, check('`src/components/`', components.length > 0, 'Aucun fichier `.jsx` dans `src/components/` : un composant par fichier.')],
+    pages,
+    checks: [
+      ...files,
+      check('`src/pages/`', pages.length >= 4, `${pages.length} page(s) dans \`src/pages/\` : au moins 4 attendues, une par fichier.`),
+      check('`src/components/`', components.length > 0, 'Aucun fichier `.jsx` dans `src/components/` : un composant par fichier.'),
+      check('`src/contexte/`', contexte.length > 0, '`src/contexte/` est vide ou absent : le contexte, son fournisseur et son hook y vivent.'),
+    ],
   };
 };
 

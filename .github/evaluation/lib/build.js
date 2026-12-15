@@ -32,7 +32,8 @@ const tail = (output, n = 4) => {
  *  1. npm ci (ou npm install sans package-lock.json) ;
  *  2. npm run build (le build publié) ;
  *  3. npm run lint ;
- *  4. un build de développement non minifié (React affiche ses avertissements, StrictMode actif,
+ *  4. un build de développement non minifié, servi à la racine (/) pour que les adresses du routeur
+ *     (/contacts/a3) chargent leurs fichiers ; React affiche ses avertissements, StrictMode actif,
  *     noms des composants conservés) servi aux scénarios du navigateur.
  */
 const buildProject = (root) => {
@@ -64,7 +65,7 @@ const buildProject = (root) => {
   );
 
   const devDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kadea-react-dev-'));
-  const dev = run(root, NPX, ['vite', 'build', '--base', './', '--minify', 'false', '--outDir', devDir, '--emptyOutDir', '--logLevel', 'error'], { NODE_ENV: 'development' });
+  const dev = run(root, NPX, ['vite', 'build', '--base', '/', '--minify', 'false', '--outDir', devDir, '--emptyOutDir', '--logLevel', 'error'], { NODE_ENV: 'development' });
   if (dev.ok && fs.existsSync(path.join(devDir, 'index.html'))) r.devDir = devDir;
   else r.devError = `Build impossible : ${tail(dev.output)}`;
   return r;
